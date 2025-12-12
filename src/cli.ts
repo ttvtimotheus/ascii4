@@ -3,10 +3,12 @@ import yargs from 'yargs';
 import { hideBin } from 'yargs/helpers';
 import path from 'path';
 import fs from 'fs-extra';
-import { imageToAscii } from './image/imageToAscii';
-import { extractFrames } from './video/extractFrames'; // Coming soon
-import { playAscii } from './video/asciiPlayer'; // Coming soon
-import { renderVideo } from './video/renderVideo'; // Coming soon (combination of logic)
+import { imageToAscii, imageToAsciiGrid } from './image/imageToAscii';
+import { extractFrames } from './video/extractFrames'; 
+import { playAscii } from './video/asciiPlayer'; 
+import { renderVideo } from './video/renderVideo'; 
+import { renderGridToBuffer } from './image/renderer';
+import sharp from 'sharp';
 
 const parser = yargs(hideBin(process.argv))
   .command('image <input>', 'Convert image to ASCII', (yargs) => {
@@ -22,22 +24,51 @@ const parser = yargs(hideBin(process.argv))
       .option('output', { type: 'string', describe: 'Output file path' });
   }, async (argv) => {
     try {
-      const output = await imageToAscii(argv.input, {
-        width: argv.width,
-        charset: argv.charset,
-        invert: argv.invert,
-        gamma: argv.gamma,
-        contrast: argv.contrast,
-        dither: argv.dither as 'none' | 'floyd',
-        color: argv.color as 'none' | 'ansi16' | 'truecolor',
-      });
+      const isImageOutput = argv.output && /\.(png|jpg|jpeg)$/i.test(argv.output);
 
-      if (argv.output) {
-        await fs.ensureDir(path.dirname(argv.output));
-        await fs.writeFile(argv.output, output);
-        console.log(`Saved to ${argv.output}`);
+      if (isImageOutput) {
+        const grid = await imageToAsciiGrid(argv.input, {
+          width: argv.width,
+          charset: argv.charset,
+          invert: argv.invert,
+          gamma: argv.gamma,
+          contrast: argv.contrast,
+          dither: argv.dither as 'none' | 'floyd',
+          color: argv.color as 'none' | 'ansi16' | 'truecolor',
+        });
+
+        // Use color if explicitly requested OR if outputting to image (defaulting to white on black is handled in renderer if no color, but usually we want color if mode is truecolor/ansi16. If mode is none, it is BW).
+        const useColor = argv.color !== 'none';
+        const buffer = renderGridToBuffer(grid, useColor);
+
+        await fs.ensureDir(path.dirname(argv.output!));
+        
+        const ext = path.extname(argv.output!).toLowerCase();
+        if (ext === '.jpg' || ext === '.jpeg') {
+          await sharp(buffer).jpeg().toFile(argv.output!);
+        } else {
+          await fs.writeFile(argv.output!, buffer);
+        }
+        console.log(`Saved image to ${argv.output}`);
+
       } else {
-        console.log(output);
+        const output = await imageToAscii(argv.input, {
+          width: argv.width,
+          charset: argv.charset,
+          invert: argv.invert,
+          gamma: argv.gamma,
+          contrast: argv.contrast,
+          dither: argv.dither as 'none' | 'floyd',
+          color: argv.color as 'none' | 'ansi16' | 'truecolor',
+        });
+
+        if (argv.output) {
+          await fs.ensureDir(path.dirname(argv.output));
+          await fs.writeFile(argv.output, output);
+          console.log(`Saved to ${argv.output}`);
+        } else {
+          console.log(output);
+        }
       }
     } catch (err: any) {
       console.error('Error:', err.message);

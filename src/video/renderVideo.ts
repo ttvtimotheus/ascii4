@@ -3,7 +3,7 @@ import path from 'path';
 import { extractFrames } from './extractFrames';
 import { createTempDir, removeDir } from '../util/temp';
 import { imageToAsciiGrid, AsciiOptions } from '../image/imageToAscii';
-import { renderGridToBuffer } from './canvasRenderer';
+import { renderGridToBuffer } from '../image/renderer';
 import { encodeVideo } from './encodeVideo';
 
 export async function renderVideo(
